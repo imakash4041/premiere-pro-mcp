@@ -5572,5 +5572,22 @@
     "required": [
       "inspect"
     ]
+  },
+  {
+    "tool": "create_hue_desaturation_lut",
+    "args": {},
+    "required": [
+      "inspect"
+    ]
+  },
+  {
+    "tool": "create_hue_desaturation_lut",
+    "args": {
+      "output_path": "/approved/wall.cube"
+    },
+    "required": [
+      "inspect",
+      "filesystem"
+    ]
   }
 ]

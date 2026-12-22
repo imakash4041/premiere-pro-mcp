@@ -202,6 +202,7 @@ export const WORKFLOW_TOOL_PACKS: readonly WorkflowToolPack[] = [
       "render_hyperframes_composition",
       "inspect_hyperframes_environment",
       "plan_cinematic_finishing",
+      "create_hue_desaturation_lut",
       "plan_cross_app_workflow",
       "plan_speaker_checkerboard",
       "plan_active_speaker_reframe",

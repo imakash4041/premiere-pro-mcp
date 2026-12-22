@@ -1,5 +1,16 @@
 import { buildToolScript, escapeForExtendScript } from "../bridge/script-builder.js";
 import { sendCommand, BridgeOptions } from "../bridge/file-bridge.js";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, extname, isAbsolute, resolve } from "node:path";
+import {
+  HUE_LUT_SIZES,
+  MAX_LUT_TITLE_LENGTH,
+  MAX_SAMPLE_COLORS,
+  VECTORSCOPE_REFERENCE_DEGREES,
+  buildHueDesaturationCube,
+  evaluateSampleColors,
+  parseHueDesaturationSettings,
+} from "../ai/hue-desaturation-lut.js";
 
 const LUMETRI_SECTION_HEADER_NAMES = [
   "Basic Correction",
@@ -532,6 +543,67 @@ export function getEffectsTools(bridgeOptions: BridgeOptions) {
           error:
             "Premiere's scripting API cannot apply a LUT file: Lumetri's Input LUT and Look are menu indexes, and a file path written to the LUT asset parameters is accepted but not rendered (seen on Premiere Pro 25.2.3, macOS; other builds were not tested). Nothing was changed. Apply the LUT in Lumetri Color > Creative > Look > Browse..., or use color_correct for exposure, contrast, temperature, tint, and saturation.",
         };
+      },
+    },
+
+    create_hue_desaturation_lut: {
+      description:
+        "Build a hue-keyed desaturation 3D LUT (.cube) that neutralises one hue family, such as a tinted wall, without a global white-balance shift that would also move skin and neutral clothing. Hue is the Rec.709 vectorscope angle (red ~103, skin line ~123, yellow ~175, green ~230, cyan ~283, blue ~355, magenta ~50). Without output_path it only reports the key and how sample_colors would change; with output_path it writes a new .cube file (never overwrites) and reads it back. Local-only; never changes Premiere. Scripting cannot load a LUT file into Lumetri: load it in Lumetri Color > Creative > Look > Browse..., or bake it with ffmpeg lut3d.",
+      parameters: {
+        type: "object" as const,
+        additionalProperties: false,
+        properties: {
+          hue_start_degrees: { type: "number", minimum: 0, maximum: 360, description: "Start of the keyed hue arc as a vectorscope angle in degrees; the arc runs counter-clockwise (increasing angle) to hue_end_degrees and may wrap through 360." },
+          hue_end_degrees: { type: "number", minimum: 0, maximum: 360, description: "End of the keyed hue arc in degrees." },
+          softness_degrees: { type: "number", minimum: 1, maximum: 60, description: "Feather outside each end of the arc in degrees; defaults to 10." },
+          desaturation: { type: "number", minimum: 0, maximum: 1, description: "Saturation removed at full key weight; 1 is fully neutral. Defaults to 0.85." },
+          chroma_fade_start: { type: "number", minimum: 0, maximum: 180, description: "8-bit Cb/Cr chroma where the key starts fading out, so saturated subjects of the same hue are protected. Pass with chroma_fade_end; omit both to key every chroma." },
+          chroma_fade_end: { type: "number", minimum: 0, maximum: 180, description: "8-bit Cb/Cr chroma where the key reaches zero; must exceed chroma_fade_start." },
+          lut_size: { type: "integer", enum: [...HUE_LUT_SIZES], description: "LUT grid points per axis; defaults to 33." },
+          title: { type: "string", maxLength: MAX_LUT_TITLE_LENGTH, pattern: "^[A-Za-z0-9][A-Za-z0-9 _.\\-]{0,79}$", description: "LUT title written into the file (letters, digits, spaces, dots, hyphens, underscores)." },
+          sample_colors: {
+            type: "array",
+            maxItems: MAX_SAMPLE_COLORS,
+            description: "Measured 8-bit [r, g, b] patches (the tinted surface, skin, product) to evaluate exactly; check that protected patches report keyWeight 0.",
+            items: { type: "array", minItems: 3, maxItems: 3, description: "One [r, g, b] triple, each 0-255.", items: { type: "number", minimum: 0, maximum: 255, description: "8-bit channel value." } },
+          },
+          output_path: { type: "string", maxLength: 1024, description: "Absolute path for a new .cube file in an existing folder; requires filesystem authority. Omit to preview only." },
+        },
+        required: ["hue_start_degrees", "hue_end_degrees"],
+      },
+      handler: async (args: Record<string, unknown>) => {
+        try {
+          const settings = parseHueDesaturationSettings(args ?? {});
+          const samples = evaluateSampleColors(args?.sample_colors, settings);
+          const summary = { settings, vectorscopeReferenceDegrees: VECTORSCOPE_REFERENCE_DEGREES, samples };
+          if (args?.output_path === undefined) {
+            return { success: true as const, data: { ...summary, written: false, nextSteps: ["Call again with output_path to write the .cube file"] } };
+          }
+          if (typeof args.output_path !== "string" || !isAbsolute(args.output_path) || extname(args.output_path).toLowerCase() !== ".cube") {
+            return { success: false as const, error: "output_path must be an absolute path ending in .cube" };
+          }
+          const outputPath = resolve(args.output_path);
+          if (existsSync(outputPath)) return { success: false as const, error: "output_path already exists; this tool never overwrites files" };
+          if (!existsSync(dirname(outputPath))) return { success: false as const, error: "output_path folder must already exist" };
+          const cube = buildHueDesaturationCube(settings);
+          writeFileSync(outputPath, cube, { encoding: "utf8", flag: "wx" });
+          if (readFileSync(outputPath, "utf8") !== cube) return { success: false as const, error: "LUT readback did not match the generated file; inspect output_path before using it" };
+          return {
+            success: true as const,
+            data: {
+              ...summary,
+              written: true,
+              verified: true,
+              verificationScope: "File readback only; inspect a rendered frame before delivery.",
+              outputPath,
+              sizeBytes: Buffer.byteLength(cube, "utf8"),
+              entries: settings.lutSize ** 3,
+              nextSteps: ["Load in Lumetri Color > Creative > Look > Browse... (scripting cannot load a LUT file)", "or bake with ffmpeg -vf lut3d=<file>", "export_frame or capture_frame to check the result"],
+            },
+          };
+        } catch (error) {
+          return { success: false as const, error: error instanceof Error ? error.message : String(error) };
+        }
       },
     },
 

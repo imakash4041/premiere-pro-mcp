@@ -10,11 +10,11 @@ source catalog may include unreleased actions.
 
 | Surface | Count | Availability |
 | --- | ---: | --- |
-| Registered core actions | 459 | CEP/local server catalog; host and authority checks still apply |
-| Default-profile core actions | 457 | Advertised with `inspect,edit,export,filesystem` |
+| Registered core actions | 460 | CEP/local server catalog; host and authority checks still apply |
+| Default-profile core actions | 458 | Advertised with `inspect,edit,export,filesystem` |
 | Restricted core actions | 2 | Require explicit `unsafe-script` authority |
 | Authenticated UXP additions | 98 | Advertised only while a compatible authenticated UXP panel is connected |
-| Default profile with UXP | 555 | 457 core plus 98 UXP tools |
+| Default profile with UXP | 556 | 458 core plus 98 UXP tools |
 
 ## How to read support
 
@@ -112,6 +112,7 @@ operation” when the tool has no enum-based mode.
 | `create_context_edit_plan` | Default profile | `strategy`: `rough_cut`, `select_ranges`, `review` | Create a non-mutating, evidence-backed edit-plan scaffold from indexed Premiere context. It returns ranked source/time candidates and stale-state guards; the model must review them and use preview_edit_plan before any mutation. |
 | `create_editorial_context_pack` | Default profile | Single operation | Create a compact Markdown reading view from already captured local transcript, shot, audio, note, source, or timeline context. It returns stable evidence IDs and context revisions for review, never calls an AI/provider or Premiere, and cannot change the project. |
 | `create_editorial_plan` | Default profile | `workflow`: `organize`, `stringout`, `rough_cut`, `caption_review`, `platform_cutdown` | Create a local, evidence-backed editorial workflow plan from captured project context. It never calls an LLM, uploads media, or changes Premiere. |
+| `create_hue_desaturation_lut` | Default profile | `lut_size`: `17`, `33`, `65` | Build a hue-keyed desaturation 3D LUT (.cube) that neutralises one hue family, such as a tinted wall, without a global white-balance shift that would also move skin and neutral clothing. Hue is the Rec.709 vectorscope angle (red ~103, skin line ~123, yellow ~175, green ~230, cyan ~283, blue ~355, magenta ~50). Without output_path it only reports the key and how sample_colors would change; with output_path it writes a new .cube file (never overwrites) and reads it back. Local-only; never changes Premiere. Scripting cannot load a LUT file into Lumetri: load it in Lumetri Color > Creative > Look > Browse..., or bake it with ffmpeg lut3d. |
 | `create_mogrt_batch` | Default profile | Single operation | Create the exact MOGRT recipes from a one-time batch preview. Requires explicit export confirmation and stops on the first After Effects failure without claiming rollback. |
 | `create_mogrt_recipe` | Default profile | Single operation | Create exactly one previewed MOGRT recipe in a saved After Effects project inside the approved workspace. Requires explicit export confirmation; it never creates projects or output folders. |
 | `create_project` | Default profile | Single operation | Create a new Premiere Pro project at the specified path |
